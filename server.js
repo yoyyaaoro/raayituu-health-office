@@ -225,7 +225,28 @@ app.get("/api/reports", loggedIn, async (req, res) => {
   } catch { res.status(500).json({ error: "Server error." }); }
 });
 
-async function exportRows(req) {
+ async function exportRows(req) {
+  const rawIds = req.query.ids;
+
+  if (!rawIds) {
+    return await all(`SELECT health_post,period_type,period_start,period_end,
+      service_count,vaccination_count,other_count,notes,created_at
+      FROM reports ORDER BY period_start DESC,id DESC`);
+  }
+
+  const ids = String(rawIds).split(",").map(Number);
+
+  if (ids.some(id => !Number.isSafeInteger(id) || id < 1)) {
+    throw new Error("Filannoo sirrii miti.");
+  }
+
+  const marks = ids.map(() => "?").join(",");
+
+  return await all(`SELECT health_post,period_type,period_start,period_end,
+    service_count,vaccination_count,other_count,notes,created_at
+    FROM reports WHERE id IN (${marks})
+    ORDER BY period_start DESC,id DESC`, ids);
+ }
   const rows = await all(`SELECT health_post,period_type,period_start,period_end,service_count,vaccination_count,other_count,notes,created_at
     FROM reports ORDER BY period_start DESC,id DESC`);
   return rows;
