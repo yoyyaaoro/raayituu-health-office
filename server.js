@@ -98,7 +98,46 @@ function superAdmin(req, res, next) {
   next();
 }
 
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", async (req, res) => {app.put("/api/reports/:id", loggedIn, async (req, res) => {
+  const u = req.session.user;
+  if (u.role !== "staff") {
+    return res.status(403).json({ error: "Hojjetaa qofaaf." });
+  }
+
+  const id = Number(req.params.id);
+  const periodType = String(req.body.period_type || "");
+  const start = String(req.body.period_start || "");
+  const end = String(req.body.period_end || "");
+  const nums = ["service_count", "vaccination_count", "other_count"]
+    .map(k => Number(req.body[k]));
+  const notes = String(req.body.notes || "").trim().slice(0, 500);
+
+  if (!Number.isSafeInteger(id) || id < 1 ||
+      !["Guyyaa", "Torbee", "Ji’a"].includes(periodType) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(end) ||
+      start > end ||
+      nums.some(n => !Number.isSafeInteger(n) || n < 0 || n > 10000000)) {
+    return res.status(400).json({ error: "Odeeffannoo sirreessi." });
+  }
+
+  try {
+    const r = await run(
+      `UPDATE reports SET period_type=?, period_start=?, period_end=?,
+       service_count=?, vaccination_count=?, other_count=?, notes=?
+       WHERE id=? AND user_id=?`,
+      [periodType, start, end, nums[0], nums[1], nums[2], notes, id, u.id]
+    );
+
+    if (!r.changes) {
+      return res.status(404).json({ error: "Gabaasni hin argamne." });
+    }
+
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: "Gabaasa sirreessuu hin dandeenye." });
+  }
+});
   try {
     const username = String(req.body.username || "").trim();
     const password = String(req.body.password || "");
