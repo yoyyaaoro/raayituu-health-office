@@ -10,6 +10,7 @@ const ExcelJS = require("exceljs");
 const { Document, Packer, Paragraph, HeadingLevel, Table, TableRow, TableCell, WidthType } = require("docx");
 
 const app = express();
+app.set("trust proxy", 1);
 const db = new sqlite3.Database(process.env.DB_PATH || "./data.sqlite");
 const PORT = process.env.PORT || 10000;
 
