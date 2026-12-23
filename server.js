@@ -1,4 +1,4 @@
-app.set("trust proxy", 1);
+
 app.use(helmet({ contentSecurityPolicy: false }));
 require("dotenv").config();
 const express = require("express");
