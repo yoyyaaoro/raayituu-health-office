@@ -8,45 +8,87 @@
 header,section{background:white;padding:18px;margin:14px 0;border-radius:13px;box-shadow:0 3px 14px #1232}
 h2{color:#075b9a}input,textarea,select,button{display:block;width:100%;padding:12px;margin:8px 0;font-size:16px;border:1px solid #c8d6e3;border-radius:7px}
 button{background:#0877b9;color:white;border:0;font-weight:bold}button.secondary{background:#416579}button.danger{background:#a33}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.hidden{display:none}.muted{color:#526979;font-size:13px}.report{border-top:1px solid #dce7ef;padding:10px 0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.hidden{display:none}.muted{color:#526979;font-size:13px}
+.report{border-top:1px solid #dce7ef;padding:10px 0;overflow-wrap:anywhere}.report-actions{display:flex;gap:8px;align-items:center}.report-actions button{flex:1}.report-check{width:auto;display:inline-block}
 </style></head>
 <body>
 <header><h2>Waajjira Fayyaa Aanaa Raayituu</h2><p>Sirna Bulchiinsaa fi Gabaasaa</p></header>
 <section id="login"><h3>Admin / Hojjetaa seeni</h3><input id="u" placeholder="Username" autocomplete="username"><input id="p" type="password" placeholder="Password" autocomplete="current-password"><button onclick="doLogin()">Seeni</button><p id="msg"></p></section>
 <section id="panel" class="hidden"><p id="who"></p><button class="secondary" onclick="logout()">Ba'i</button>
-<div id="staffReport" class="hidden"><h3>Gabaasa Buufata Fayyaa Galchi</h3><p class="muted">Lakkoofsa waliigalaa qofa galchi. Maqaa ykn odeeffannoo dhuunfaa dhukkubsataa hin galchin.</p>
+<div id="staffReport" class="hidden"><h3 id="reportFormTitle">Gabaasa Buufata Fayyaa Galchi</h3><p class="muted">Lakkoofsa waliigalaa qofa galchi. Maqaa ykn odeeffannoo dhuunfaa dhukkubsataa hin galchin.</p>
 <label>Gosa gabaasaa</label><select id="period"><option>Guyyaa</option><option>Torbee</option><option>Ji’a</option></select>
 <div class="grid"><div><label>Guyyaa jalqabaa</label><input id="start" type="date"></div><div><label>Guyyaa xumuraa</label><input id="end" type="date"></div></div>
 <div class="grid"><div><label>Namoota tajaajila argatan</label><input id="services" type="number" min="0" value="0"></div><div><label>Baay’ina talaallii</label><input id="vaccines" type="number" min="0" value="0"></div><div><label>Tajaajila biroo</label><input id="others" type="number" min="0" value="0"></div></div>
-<textarea id="notes" maxlength="500" placeholder="Yaada gabaabaa (filannoo)"></textarea><button onclick="submitReport()">Gabaasa galchi</button><p id="reportMsg"></p>
+<textarea id="notes" maxlength="500" placeholder="Yaada gabaabaa (filannoo)"></textarea>
+<button id="saveReportBtn" onclick="submitReport()">Gabaasa galchi</button><button id="cancelEditBtn" class="secondary hidden" onclick="cancelEdit()">Edit dhiisi</button><p id="reportMsg"></p>
 </div>
 <div id="adminArea" class="hidden"><h3>Account Buufata Fayyaa uumi</h3>
 <input id="newuser" placeholder="Username hojjetaa"><input id="newpass" type="password" placeholder="Password (jecha iccitii 12+ arfiilee)">
 <select id="postSelect"><option value="">Buufata fayyaa filadhu</option></select><button onclick="addStaff()">Account uumi</button><div id="staff"></div>
 <hr><h3>Beeksisa maxxansi</h3><input id="title" placeholder="Mata-duree"><textarea id="body" placeholder="Ergaa"></textarea><button onclick="addPost()">Maxxansi</button><div id="posts"></div>
-<h3>Gabaasa Buufataalee Hunda</h3><button onclick="downloadFile('xlsx')">Excel (.xlsx) buufadhu</button><button onclick="downloadFile('docx')">Word (.docx) buufadhu</button>
+<h3>Gabaasa Buufataalee Hunda</h3>
+<p class="muted">Gabaasota barbaadde filadhu; sana booda Excel ykn Word buufadhu.</p>
+<button class="secondary" onclick="selectAllReports(true)">Hunda filadhu</button><button class="secondary" onclick="selectAllReports(false)">Filannoo haqii</button>
+<button onclick="downloadSelected('xlsx')">Gabaasota filataman Excel buufadhu</button><button onclick="downloadSelected('docx')">Gabaasota filataman Word buufadhu</button>
+<button class="secondary" onclick="downloadFile('xlsx')">Gabaasota hunda Excel buufadhu</button><button class="secondary" onclick="downloadFile('docx')">Gabaasota hunda Word buufadhu</button>
 </div>
 <h3>Gabaasota</h3><div id="reports"></div>
 </section>
 <script>
 const $=id=>document.getElementById(id);
+let currentUser=null, editingReportId=null, reportsCache=[];
 async function api(url,opts={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||'Dogoggorri uumame');return d}
 async function doLogin(){try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({username:$('u').value,password:$('p').value})});show(d)}catch(e){$('msg').textContent=e.message}}
-function show(d){$('login').classList.add('hidden');$('panel').classList.remove('hidden');$('who').textContent='Baga nagaan dhuftan, '+d.username+' ('+d.role+')'+(d.health_post?' — '+d.health_post:'');if(d.role==='staff')$('staffReport').classList.remove('hidden');if(d.role==='superadmin')$('adminArea').classList.remove('hidden');load()}
+function show(d){currentUser=d;$('login').classList.add('hidden');$('panel').classList.remove('hidden');$('who').textContent='Baga nagaan dhuftan, '+d.username+' ('+d.role+')'+(d.health_post?' — '+d.health_post:'');if(d.role==='staff')$('staffReport').classList.remove('hidden');if(d.role==='superadmin')$('adminArea').classList.remove('hidden');load()}
 async function load(){
  try{
- $('reports').innerHTML='';for(const x of await api('/api/reports')){const a=document.createElement('div');a.className='report';a.textContent=`${x.health_post} | ${x.period_type} | ${x.period_start} – ${x.period_end} | Tajaajila: ${x.service_count} | Talaallii: ${x.vaccination_count} | Biroo: ${x.other_count}${x.notes?' | Yaada: '+x.notes:''}`;$('reports').append(a)}
+ const reports=await api('/api/reports');reportsCache=reports;$('reports').innerHTML='';
+ for(const x of reports){
+  const a=document.createElement('div');a.className='report';
+  const line=document.createElement('div');
+  line.textContent=`${x.health_post} | ${x.period_type} | ${x.period_start} – ${x.period_end} | Tajaajila: ${x.service_count} | Talaallii: ${x.vaccination_count} | Biroo: ${x.other_count}${x.notes?' | Yaada: '+x.notes:''}`;
+  a.append(line);
+  const actions=document.createElement('div');actions.className='report-actions';
+  if(currentUser.role==='staff'){
+   const edit=document.createElement('button');edit.className='secondary';edit.textContent='Gabaasa kana sirreessi';edit.onclick=()=>beginEdit(x);actions.append(edit);
+  }
+  if(currentUser.role==='superadmin'){
+   const check=document.createElement('input');check.type='checkbox';check.className='report-check selected-report';check.value=String(x.id);check.setAttribute('aria-label','Gabaasa filadhu');actions.append(check);
+  }
+  if(actions.children.length)a.append(actions);
+  $('reports').append(a);
+ }
  if(!$('adminArea').classList.contains('hidden')){
- $('posts').innerHTML='';for(const x of await api('/api/announcements')){const a=document.createElement('div');a.className='report';a.textContent=x.title+' — '+x.body;const b=document.createElement('button');b.className='danger';b.textContent='Haqi';b.onclick=async()=>{await api('/api/announcements/'+x.id,{method:'DELETE'});load()};a.append(b);$('posts').append(a)}
- const users=await api('/api/staff');$('staff').innerHTML='';for(const x of users){const a=document.createElement('div');a.className='report';a.textContent=x.username+' ('+x.role+')'+(x.health_post?' — '+x.health_post:'');if(x.role==='staff'){const b=document.createElement('button');b.className='danger';b.textContent='Account haqi';b.onclick=async()=>{await api('/api/staff/'+x.id,{method:'DELETE'});load()};a.append(b)}$('staff').append(a)}
- const posts=await api('/api/health-posts');$('postSelect').innerHTML='<option value="">Buufata fayyaa filadhu</option>';posts.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;$('postSelect').append(o)});
+  $('posts').innerHTML='';for(const x of await api('/api/announcements')){const a=document.createElement('div');a.className='report';a.textContent=x.title+' — '+x.body;const b=document.createElement('button');b.className='danger';b.textContent='Haqi';b.onclick=async()=>{await api('/api/announcements/'+x.id,{method:'DELETE'});load()};a.append(b);$('posts').append(a)}
+  const users=await api('/api/staff');$('staff').innerHTML='';for(const x of users){const a=document.createElement('div');a.className='report';a.textContent=x.username+' ('+x.role+')'+(x.health_post?' — '+x.health_post:'');if(x.role==='staff'){const b=document.createElement('button');b.className='danger';b.textContent='Account haqi';b.onclick=async()=>{if(confirm('Account kana haquu barbaaddaa?')){await api('/api/staff/'+x.id,{method:'DELETE'});load()}};a.append(b)}$('staff').append(a)}
+  const posts=await api('/api/health-posts');$('postSelect').innerHTML='<option value="">Buufata fayyaa filadhu</option>';posts.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;$('postSelect').append(o)});
  }
  }catch(e){$('reports').textContent=e.message}
 }
+function beginEdit(x){
+ editingReportId=x.id;$('period').value=x.period_type;$('start').value=x.period_start;$('end').value=x.period_end;
+ $('services').value=x.service_count;$('vaccines').value=x.vaccination_count;$('others').value=x.other_count;$('notes').value=x.notes||'';
+ $('reportFormTitle').textContent='Gabaasa sirreessi';$('saveReportBtn').textContent='Jijjiirama olkaa’i';$('cancelEditBtn').classList.remove('hidden');$('reportMsg').textContent='Gabaasa #'+x.id+' sirreessaa jirta.';
+ $('staffReport').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cancelEdit(){editingReportId=null;$('period').value='Guyyaa';$('start').value='';$('end').value='';$('services').value=0;$('vaccines').value=0;$('others').value=0;$('notes').value='';$('reportFormTitle').textContent='Gabaasa Buufata Fayyaa Galchi';$('saveReportBtn').textContent='Gabaasa galchi';$('cancelEditBtn').classList.add('hidden');$('reportMsg').textContent=''}
 async function addStaff(){try{await api('/api/staff',{method:'POST',body:JSON.stringify({username:$('newuser').value,password:$('newpass').value,health_post:$('postSelect').value})});$('newuser').value='';$('newpass').value='';$('postSelect').value='';load();alert('Account uumame.')}catch(e){alert(e.message)}}
 async function addPost(){try{await api('/api/announcements',{method:'POST',body:JSON.stringify({title:$('title').value,body:$('body').value})});$('title').value='';$('body').value='';load()}catch(e){alert(e.message)}}
-async function submitReport(){try{await api('/api/reports',{method:'POST',body:JSON.stringify({period_type:$('period').value,period_start:$('start').value,period_end:$('end').value,service_count:$('services').value,vaccination_count:$('vaccines').value,other_count:$('others').value,notes:$('notes').value})});$('reportMsg').textContent='Gabaasni galmaa’eera.';load()}catch(e){$('reportMsg').textContent=e.message}}
+async function submitReport(){
+ const payload={period_type:$('period').value,period_start:$('start').value,period_end:$('end').value,service_count:$('services').value,vaccination_count:$('vaccines').value,other_count:$('others').value,notes:$('notes').value};
+ try{
+  if(editingReportId){await api('/api/reports/'+editingReportId,{method:'PUT',body:JSON.stringify(payload)});$('reportMsg').textContent='Gabaasni sirreeffameera.'}
+  else{await api('/api/reports',{method:'POST',body:JSON.stringify(payload)});$('reportMsg').textContent='Gabaasni galmaa’eera.'}
+  cancelEdit();$('reportMsg').textContent='Gabaasni galmaa’eera.';await load();
+ }catch(e){$('reportMsg').textContent=e.message}
+}
 function downloadFile(type){location.href='/api/export.'+type}
-async function logout(){await api('/api/logout',{method:'POST'});location.reload()}
+function selectAllReports(checked){document.querySelectorAll('.selected-report').forEach(c=>c.checked=checked)}
+function downloadSelected(type){
+ const ids=[...document.querySelectorAll('.selected-report:checked')].map(c=>c.value);
+ if(!ids.length){alert('Dura gabaasa tokko ykn isaa ol filadhu.');return}
+ location.href='/api/export.'+type+'?ids='+encodeURIComponent(ids.join(','));
+}
+async function logout(){try{await api('/api/logout',{method:'POST'})}finally{location.reload()}}
 (async()=>{try{show(await api('/api/me'))}catch{}})();
 </script></section></body></html>
